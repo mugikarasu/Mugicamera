@@ -1,0 +1,113 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="カメラ">
+<title>カメラ</title>
+<style>
+*{box-sizing:border-box;margin:0;padding:0;-webkit-tap-highlight-color:transparent}
+html,body{height:100%;background:#000;color:#fff;font-family:-apple-system,sans-serif;overflow:hidden}
+body{display:flex;flex-direction:column;padding:env(safe-area-inset-top) 0 env(safe-area-inset-bottom)}
+#view{flex:1;min-height:0;position:relative}
+video,img{width:100%;height:100%;object-fit:contain}
+#live.mirror{transform:scaleX(-1)}
+#msg{position:absolute;top:12px;left:12px;right:12px;text-align:center;text-shadow:0 0 4px #000}
+.row{display:flex;justify-content:space-around;align-items:center;padding:14px}
+button{background:#222;color:#fff;border:0;border-radius:24px;padding:12px 18px;font-size:16px}
+button:disabled{opacity:.35}
+#shutter{width:76px;height:76px;border-radius:50%;background:#fff;border:5px solid #000;outline:3px solid #fff}
+#shutter.video{background:#f33}
+#shutter.rec{border-radius:18px;width:60px;height:60px}
+.on{color:#fd0}
+#result{position:fixed;inset:0;background:#000;display:none;flex-direction:column;padding:env(safe-area-inset-top) 0 env(safe-area-inset-bottom)}
+#box{flex:1;min-height:0}
+</style>
+</head>
+<body>
+<div id="view"><video id="live" autoplay muted playsinline></video><div id="msg"></div></div>
+<div class="row"><button id="photoMode" class="on">写真</button><button id="videoMode">動画</button></div>
+<div class="row"><span style="width:80px"></span><button id="shutter" aria-label="撮影"></button><button id="flip" style="width:80px">切替</button></div>
+<div id="result"><div id="box"></div><div class="row"><button id="back">撮り直す</button><button id="save">保存する</button></div></div>
+<script>
+const $=id=>document.getElementById(id);
+let stream,facing='environment',mode='photo',rec,chunks,timer,file;
+
+async function start(){
+  $('shutter').disabled=true;
+  if(stream)stream.getTracks().forEach(t=>t.stop());
+  try{
+    stream=await navigator.mediaDevices.getUserMedia({
+      video:{facingMode:facing,width:{ideal:1920},height:{ideal:1080}},
+      audio:mode==='video'
+    });
+    $('live').srcObject=stream;
+    $('live').classList.toggle('mirror',facing==='user');
+    $('shutter').disabled=false;
+    $('msg').textContent='';
+  }catch(e){
+    $('msg').textContent='カメラを使えません。httpsで開いて、カメラとマイクを許可してください';
+  }
+}
+
+function setMode(m){
+  if(rec)return;
+  mode=m;
+  $('photoMode').classList.toggle('on',m==='photo');
+  $('videoMode').classList.toggle('on',m==='video');
+  $('shutter').classList.toggle('video',m==='video');
+  start();
+}
+
+function show(blob,name){
+  file=new File([blob],name,{type:blob.type});
+  const el=document.createElement(blob.type.startsWith('video')?'video':'img');
+  el.src=URL.createObjectURL(blob);
+  el.controls=true; el.playsInline=true;
+  $('box').replaceChildren(el);
+  $('result').style.display='flex';
+}
+
+function photo(){
+  const v=$('live'),c=document.createElement('canvas');
+  c.width=v.videoWidth;c.height=v.videoHeight;
+  c.getContext('2d').drawImage(v,0,0);
+  c.toBlob(b=>show(b,`photo_${Date.now()}.jpg`),'image/jpeg',0.95);
+}
+
+function record(){
+  if(rec){rec.stop();return}
+  if(!window.MediaRecorder||!MediaRecorder.isTypeSupported('video/mp4')){
+    $('msg').textContent='この端末はMP4録画に対応していません。iOSを更新してください';return;
+  }
+  chunks=[];
+  rec=new MediaRecorder(stream,{mimeType:'video/mp4',videoBitsPerSecond:8000000});
+  rec.ondataavailable=e=>chunks.push(e.data);
+  rec.onstop=()=>{
+    clearInterval(timer);rec=null;$('msg').textContent='';
+    $('shutter').classList.remove('rec');$('flip').disabled=false;
+    show(new Blob(chunks,{type:'video/mp4'}),`video_${Date.now()}.mp4`);
+  };
+  rec.start();
+  let s=0;$('msg').textContent='● 0:00';
+  timer=setInterval(()=>{s++;$('msg').textContent=`● ${Math.floor(s/60)}:${String(s%60).padStart(2,'0')}`},1000);
+  $('shutter').classList.add('rec');$('flip').disabled=true;
+}
+
+$('shutter').onclick=()=>mode==='photo'?photo():record();
+$('photoMode').onclick=()=>setMode('photo');
+$('videoMode').onclick=()=>setMode('video');
+$('flip').onclick=()=>{facing=facing==='user'?'environment':'user';start()};
+$('back').onclick=()=>{$('box').replaceChildren();$('result').style.display='none'};
+$('save').onclick=async()=>{
+  if(navigator.canShare&&navigator.canShare({files:[file]})){
+    try{await navigator.share({files:[file]})}catch(e){}
+  }else{
+    const a=document.createElement('a');a.href=URL.createObjectURL(file);a.download=file.name;a.click();
+  }
+};
+start();
+</script>
+</body>
+</html>
