@@ -8,8 +8,12 @@ html,body{height:100%;overflow:hidden;background:#000;color:#fff;font:14px -appl
 body{display:flex;flex-direction:column;padding:env(safe-area-inset-top) 0 env(safe-area-inset-bottom)}
 button{background:none;border:0;color:#fff;font:inherit}
 button:disabled{opacity:.35}
-#top{display:flex;justify-content:space-between;padding:8px 12px}
-#top button{background:#1c1c1e;border-radius:16px;padding:6px 11px;font-weight:600}
+#top{display:flex;justify-content:flex-end;padding:6px 12px}
+#more{background:#1c1c1e;border-radius:50%;width:36px;height:36px;font-size:22px}
+#menu{position:fixed;right:12px;top:calc(env(safe-area-inset-top) + 48px);z-index:5;background:#1c1c1ef2;border-radius:14px;padding:4px 16px;width:250px}
+#menu[hidden]{display:none}
+#menu label{display:flex;justify-content:space-between;align-items:center;height:46px}
+#menu select{background:none;border:0;color:#ffd60a;font-size:16px}
 #view{flex:1;min-height:0;display:flex;align-items:center;justify-content:center;touch-action:none}
 #frame{position:relative}
 #cv,#grid{position:absolute;inset:0;width:100%;height:100%}
@@ -26,30 +30,32 @@ button:disabled{opacity:.35}
 #shutter.video{background:#ff3b30}
 #shutter.rec{border:20px solid #000;border-radius:50%;background:#ff3b30;border-radius:30px}
 #lib{position:fixed;inset:0;background:#000;display:none;flex-direction:column;padding:env(safe-area-inset-top) 0 env(safe-area-inset-bottom)}
-#list{flex:1;overflow:auto;display:grid;grid-template-columns:1fr 1fr;gap:2px;align-content:start}
-#list>*{width:100%;aspect-ratio:3/4;object-fit:contain}
-#lib div:last-child{display:flex;justify-content:space-around;padding:16px;font-size:17px}
+#list{flex:1;overflow:auto;display:grid;grid-template-columns:1fr 1fr;gap:8px;padding:8px;align-content:start}
+#list video,#list img{width:100%;aspect-ratio:3/4;object-fit:contain;background:#111}
+.acts{display:flex;justify-content:space-around}
+.acts button{padding:10px;color:#ffd60a}.acts button+button{color:#ff453a}
+#bar{display:flex;justify-content:space-around;padding:16px;font-size:17px}
 video#src{position:fixed;width:2px;height:2px;opacity:0}
 </style></head><body>
-<div id="top"><button id="res"></button><button id="fps"></button><button id="ar"></button><button id="gd"></button></div>
+<div id="top"><button id="more" aria-label="設定">⋯</button></div>
+<div id="menu" hidden></div>
 <div id="view"><div id="frame"><canvas id="cv"></canvas><svg id="grid" viewBox="0 0 60 60" preserveAspectRatio="none"><path vector-effect="non-scaling-stroke"/></svg><div id="msg"></div><button id="zb">1x</button></div></div>
 <div id="modes"><button id="mv">ビデオ</button><button id="mp" class="on">写真</button></div>
 <div id="bottom"><button id="thumb" aria-label="撮影した写真と動画"></button><button id="shutter" aria-label="撮影"></button><button id="flip" aria-label="前後切替">⟲</button></div>
-<div id="lib"><div id="list"></div><div><button id="close">カメラに戻る</button><button id="save" class="on">すべて保存</button></div></div>
+<div id="lib"><div id="list"></div><div id="bar"><button id="close">カメラに戻る</button><button id="save" class="on">すべて保存</button></div></div>
 <video id="src" autoplay muted playsinline></video>
 <script>
 const $=id=>document.getElementById(id), v=$('src'), cv=$('cv'), cx=cv.getContext('2d');
-const opts={res:[['HD',720],['フルHD',1080],['4K',2160]],fps:[24,30,60,120].map(n=>[n+'fps',n]),
- ar:[['4:3',4/3],['16:9',16/9],['1:1',1]],gd:[['グリッドなし',''],['三分割','M20 0V60M40 0V60M0 20H60M0 40H60'],['黄金比','M22.9 0V60M37.1 0V60M0 22.9H60M0 37.1H60'],['中央十字','M30 0V60M0 30H60'],['対角線','M0 0L60 60M60 0L0 60']]};
-const sel={res:1,fps:1,ar:0,gd:1};
+const opts={tr:['ブロブ検出',[['動き','move'],['明るさ','light'],['色（画面をタップ）','color'],['オフ','']]],
+ sens:['感度',[['低',0],['中',1],['高',2]]],au:['音に反応',[['オフ',0],['オン',1]]],
+ res:['画質',[['HD',720],['フルHD',1080],['4K',2160]]],fps:['FPS',[24,30,60,120].map(n=>[n,n])],
+ ar:['比率',[['4:3',4/3],['16:9',16/9],['1:1',1]]],gd:['グリッド',[['なし',''],['三分割','M20 0V60M40 0V60M0 20H60M0 40H60'],['黄金比','M22.9 0V60M37.1 0V60M0 22.9H60M0 37.1H60'],['中央十字','M30 0V60M0 30H60'],['対角線','M0 0L60 60M60 0L0 60']]]};
+const sel={tr:0,sens:1,au:0,res:1,fps:1,ar:0,gd:1};
 try{Object.assign(sel,JSON.parse(localStorage.getItem('cam')))}catch(e){}
-const val=k=>opts[k][sel[k]][1];
+const val=k=>opts[k][1][sel[k]][1];
 let stream,facing='environment',mode='photo',rec,timer,req=0,z=1,digital=1,ultra,onUltra=false,files=[];
 
-function ui(){
-  for(const k in opts)$(k).textContent=opts[k][sel[k]][0];
-  $('grid').firstChild.setAttribute('d',val('gd'));
-}
+function ui(){$('grid').firstChild.setAttribute('d',val('gd'))}
 function stop(){if(stream)stream.getTracks().forEach(t=>t.stop());stream=null;v.srcObject=null;$('shutter').disabled=true}
 async function start(){
   const id=++req;stop();
@@ -59,12 +65,11 @@ async function start(){
   const video={width:{ideal:Math.round(h*r)},height:{ideal:h},frameRate:{ideal:val('fps')}};
   if(onUltra)video.deviceId={exact:ultra};else video.facingMode=facing;
   try{
-    const s=await navigator.mediaDevices.getUserMedia({video,audio:mode==='video'});
+    const s=await navigator.mediaDevices.getUserMedia({video,audio:mode==='video'||!!val('au')});
     if(id!==req||document.hidden){s.getTracks().forEach(t=>t.stop());return}
-    stream=s;v.srcObject=s;v.play().catch(()=>{});
+    stream=s;v.srcObject=s;listen();prev=null;v.play().catch(()=>{});
     const list=await navigator.mediaDevices.enumerateDevices();
     ultra=list.find(d=>d.kind==='videoinput'&&/ultra|超広角/i.test(d.label)&&!/front|前面/i.test(d.label))?.deviceId;
-    $('cv').style.transform=facing==='user'?'scaleX(-1)':'';
     setZoom(z);$('shutter').disabled=false;$('msg').textContent='';
   }catch(e){$('msg').textContent='カメラとマイクを許可してください'}
 }
@@ -87,15 +92,81 @@ function draw(){
   let w=Math.min(W,H*a),h=w/a;
   if(!rec){const cw=Math.round(w/2)*2,ch=Math.round(h/2)*2;if(cv.width!==cw||cv.height!==ch){cv.width=cw;cv.height=ch}}
   w/=digital;h/=digital;
+  cx.save();
+  if(facing==='user'){cx.translate(cv.width,0);cx.scale(-1,1)}
   cx.drawImage(v,(W-w)/2,(H-h)/2,w,h,0,0,cv.width,cv.height);
+  cx.restore();track();
   const box=$('view'),k=Math.min(box.clientWidth/cv.width,box.clientHeight/cv.height);
   $('frame').style.width=cv.width*k+'px';$('frame').style.height=cv.height*k+'px';
 }
+const sm=document.createElement('canvas'),sx=sm.getContext('2d',{willReadFrequently:true});
+let prev,blobs=[],nextId=1,color=[255,60,60],ac,an,src;
+function listen(){
+  if(src){src.disconnect();src=an=null}
+  if(!val('au')||!stream.getAudioTracks().length)return;
+  ac=ac||new AudioContext();ac.resume();
+  an=ac.createAnalyser();an.fftSize=256;an.smoothingTimeConstant=0.5;
+  src=ac.createMediaStreamSource(stream);src.connect(an);
+}
+function levels(){
+  if(!an)return[0,0,0];
+  const d=new Uint8Array(128);an.getByteFrequencyData(d);
+  return[[0,4],[4,24],[24,80]].map(([a,b])=>d.slice(a,b).reduce((x,y)=>x+y,0)/(b-a)/255);
+}
+function track(){
+  const type=val('tr'),[lo,mid,hi]=levels(),W=cv.width,H=cv.height;
+  const w=96,h=Math.round(96*H/W);if(sm.width!==w||sm.height!==h){sm.width=w;sm.height=h;prev=null}
+  sx.drawImage(cv,0,0,w,h);
+  if(hi>0.2)for(let i=0;i<5;i++){const y=Math.random()*H;cx.drawImage(cv,0,y,W,H/50,(Math.random()-0.5)*W*hi*0.3,y,W,H/50)}
+  if(!type){blobs=[];return}
+  const p=sx.getImageData(0,0,w,h).data,n=w*h,lum=new Float32Array(n),m=new Uint8Array(n),s=val('sens');
+  for(let i=0;i<n;i++){
+    const r=p[i*4],g=p[i*4+1],b=p[i*4+2];lum[i]=r*0.3+g*0.6+b*0.1;
+    if(type==='move')m[i]=prev&&Math.abs(lum[i]-prev[i])>[40,22,12][s];
+    else if(type==='light')m[i]=lum[i]>[235,205,170][s];
+    else m[i]=Math.hypot(r-color[0],g-color[1],b-color[2])<[45,75,110][s];
+  }
+  prev=lum;
+  const found=[];
+  for(let i=0;i<n;i++){
+    if(!m[i])continue;
+    let a=w,b=h,c=0,d=0,count=0;const q=[i];m[i]=0;
+    while(q.length){
+      const j=q.pop(),x=j%w,y=j/w|0;count++;
+      a=Math.min(a,x);b=Math.min(b,y);c=Math.max(c,x);d=Math.max(d,y);
+      for(const k of [x>0?j-1:-1,x<w-1?j+1:-1,j-w,j+w])if(k>=0&&k<n&&m[k]){m[k]=0;q.push(k)}
+    }
+    if(count>=[20,9,5][s])found.push({x:(a+c+1)/2,y:(b+d+1)/2,w:c-a+1,h:d-b+1,count});
+  }
+  const old=[...blobs];
+  blobs=found.sort((a,b)=>b.count-a.count).slice(0,8).map(f=>{
+    let i=old.findIndex(o=>Math.hypot(o.x-f.x,o.y-f.y)<15);
+    if(i<0)return{...f,id:nextId++};
+    const o=old.splice(i,1)[0];
+    for(const k of ['x','y','w','h'])f[k]=o[k]*0.6+f[k]*0.4;
+    return{...f,id:o.id};
+  }).sort((a,b)=>a.id-b.id);
+  const k=W/w,u=W/400,grow=1+lo*lo*0.8;
+  cx.strokeStyle=cx.fillStyle=lo>0.6?'#ffd60a':'#fff';cx.lineWidth=u*(1+lo*3);cx.font=`${u*11}px monospace`;
+  cx.beginPath();
+  blobs.forEach((a,i)=>{for(const b of blobs.slice(i+1,mid>0.3?8:i+2)){cx.moveTo(a.x*k,a.y*k);cx.lineTo(b.x*k,b.y*k)}});
+  cx.stroke();
+  for(const a of blobs){
+    const bw=a.w*k*grow,bh=a.h*k*grow,x=a.x*k-bw/2,y=a.y*k-bh/2;
+    cx.strokeRect(x,y,bw,bh);cx.fillText(`ID ${a.id}  ${a.x*k|0},${a.y*k|0}`,x,y-u*3);
+  }
+}
+function count(){$('thumb').textContent=files.length?files.length+'件':''}
+function share(list){if(list.length&&navigator.canShare&&navigator.canShare({files:list}))navigator.share({files:list}).catch(()=>{})}
 function add(blob,ext){
   const f=new File([blob],`mugi_${Date.now()}.${ext}`,{type:blob.type});files.push(f);
-  const el=document.createElement(ext==='mp4'?'video':'img');
-  el.src=URL.createObjectURL(f);el.controls=true;el.playsInline=true;$('list').prepend(el);
-  $('thumb').textContent=files.length+'件';
+  const box=document.createElement('div'),el=document.createElement(ext==='mp4'?'video':'img');
+  el.src=URL.createObjectURL(f);el.controls=true;el.playsInline=true;
+  box.innerHTML='<div class="acts"><button>保存</button><button>削除</button></div>';box.prepend(el);
+  const [save,del]=box.querySelectorAll('button');
+  save.onclick=()=>share([f]);
+  del.onclick=()=>{if(!confirm('削除しますか？'))return;files.splice(files.indexOf(f),1);URL.revokeObjectURL(el.src);box.remove();count()};
+  $('list').prepend(box);count();
 }
 function record(){
   if(rec){rec.stop();return}
@@ -109,9 +180,23 @@ function record(){
   let s=0;const show=()=>$('msg').textContent=`${String(s/60|0).padStart(2,'0')}:${String(s%60).padStart(2,'0')}`;
   $('msg').className='rec';show();timer=setInterval(()=>{s++;show()},1000);
 }
-function lock(x){for(const k of ['res','fps','ar','flip','mp','mv','thumb'])$(k).disabled=x;$('shutter').classList.toggle('rec',x)}
+function lock(x){for(const k of ['res','fps','ar','au','flip','mp','mv','thumb'])$(k).disabled=x;$('shutter').classList.toggle('rec',x)}
 function setMode(m){mode=m;$('mp').classList.toggle('on',m==='photo');$('mv').classList.toggle('on',m==='video');$('shutter').classList.toggle('video',m==='video');start()}
-for(const k in opts)$(k).onclick=()=>{sel[k]=(sel[k]+1)%opts[k].length;try{localStorage.setItem('cam',JSON.stringify(sel))}catch(e){}ui();if(k!=='gd')start()};
+for(const k in opts){
+  const l=document.createElement('label'),e=document.createElement('select');e.id=k;
+  opts[k][1].forEach((o,i)=>e.add(new Option(o[0],i)));
+  if(!opts[k][1][sel[k]])sel[k]=0;e.value=sel[k];
+  e.onchange=()=>{sel[k]=+e.value;try{localStorage.setItem('cam',JSON.stringify(sel))}catch(x){}ui();prev=null;if(['res','fps','ar','au'].includes(k))start()};
+  l.append(opts[k][0],e);$('menu').append(l);
+}
+$('more').onclick=()=>$('menu').hidden=!$('menu').hidden;
+$('view').onclick=e=>{
+  $('menu').hidden=true;
+  if(val('tr')!=='color'||e.target!==cv)return;
+  const r=cv.getBoundingClientRect();
+  color=sx.getImageData((e.clientX-r.left)/r.width*sm.width,(e.clientY-r.top)/r.height*sm.height,1,1).data;
+};
+document.addEventListener('pointerdown',()=>ac&&ac.resume());
 $('shutter').onclick=()=>mode==='photo'?cv.toBlob(b=>add(b,'jpg'),'image/jpeg',0.95):record();
 $('mp').onclick=()=>setMode('photo');$('mv').onclick=()=>setMode('video');
 $('flip').onclick=()=>{facing=facing==='user'?'environment':'user';z=1;start()};
@@ -123,10 +208,7 @@ $('view').ontouchmove=e=>{if(e.touches.length===2&&d0)setZoom(z0*dist(e)/d0)};
 $('view').ontouchend=()=>d0=0;
 $('thumb').onclick=()=>{$('lib').style.display='flex';req++;stop()};
 $('close').onclick=()=>{$('lib').style.display='none';start()};
-$('save').onclick=async()=>{
-  if(!files.length)return;
-  if(navigator.canShare&&navigator.canShare({files})){try{await navigator.share({files})}catch(e){}}
-};
+$('save').onclick=()=>share(files);
 function leave(){req++;if(rec&&rec.state!=='inactive')rec.stop();stop()}
 document.addEventListener('visibilitychange',()=>document.hidden?leave():start());
 addEventListener('pagehide',leave);
